@@ -1,0 +1,50 @@
+# Standalone configuration: never merge with development Compose files.
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: e2e_bootstrap
+      POSTGRES_PASSWORD: e2e-bootstrap-test-only
+      POSTGRES_DB: bootstrap
+    tmpfs:
+      - /var/lib/postgresql/data
+    volumes:
+      - ./infrastructure/e2e/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U e2e_runner -d wms_test]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [foundation]
+  selenium:
+    image: selenium/standalone-chrome:4.39.0-20251212
+    platform: linux/amd64
+    shm_size: 2gb
+    environment:
+      SE_NODE_MAX_SESSIONS: 2
+      SE_NODE_SESSION_TIMEOUT: 90
+    networks: [foundation]
+  backend-e2e:
+    build: ./backend
+    image: wms-foundation-tests
+    environment:
+      DJANGO_SETTINGS_MODULE: config.e2e_settings
+      DJANGO_SECRET_KEY: isolated-django-test-only
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: wms_test
+      POSTGRES_USER: e2e_runner
+      POSTGRES_PASSWORD: e2e-test-only
+      PYTHONDONTWRITEBYTECODE: '1'
+    volumes:
+      - ./backend:/app:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      selenium:
+        condition: service_started
+    command: [uv, run, --no-sync, pytest, -m, e2e, -v, -s, -p, 'no:cacheprovider', '--liveserver=0.0.0.0:8081']
+    networks: [foundation]
+networks:
+  foundation:
+    internal: true

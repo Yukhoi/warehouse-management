@@ -39,3 +39,7 @@ UD-02 requires explicit ordinary roles; UD-03 defines zh/fr/en (default zh); UD-
 UD-05: do not deactivate or demote the last active ADMIN, defined solely by role and is_active. Full transaction and concurrency-safe enforcement is deferred to Phase 2.4. No partial protection is present.
 
 UD-06: MANAGER user visibility is restricted to their own account and DELIVERY_AGENT accounts; other ADMIN/MANAGER accounts are hidden. UD-07: MANAGER may create/update/activate/deactivate DELIVERY_AGENT accounts, but cannot create or modify ADMIN/MANAGER accounts, promote agents, or grant either Django privilege. These rules are confirmed and deferred to Phases 2.3–2.4; user endpoints, selectors and services remain unimplemented.
+
+## Authentication foundation status
+
+No new public authentication authorization behavior is implemented. Existing permission classes and UD rules remain unchanged. Future Me/password change use session-aware Bearer checks; future login/refresh/logout enforce their approved CSRF contracts. CORS is not CSRF protection. RBAC remains Phase 2.3; user management remains Phase 2.4. The implemented test harness is only in the explicitly selected E2E URLConf; ordinary development/production URLConf and schemas exclude it. OutstandingToken and BlacklistedToken are unregistered from Admin.

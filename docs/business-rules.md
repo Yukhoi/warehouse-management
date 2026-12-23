@@ -72,3 +72,31 @@ These owner-confirmed decisions supersede tentative user recommendations above; 
 - **UD-05:** The last active ADMIN (role ADMIN and is_active=True, regardless of Django flags) cannot be deactivated or demoted. Confirmed, deferred to Phase 2.4 services with transactions and concurrency protection. No count-before-save check, signals or partial protection is implemented. Physical deletion must also be reviewed before user-management acceptance.
 - **UD-06:** A MANAGER may view their own account and DELIVERY_AGENT accounts, but no other ADMIN or MANAGER accounts through user management. Confirmed; selectors/endpoints/permissions deferred to Phases 2.3–2.4.
 - **UD-07:** A MANAGER may create, update, activate and deactivate DELIVERY_AGENT accounts only. They cannot create or modify ADMIN/MANAGER accounts, promote delivery agents to either role, grant Django privileges or bypass role restrictions. Confirmed; authorization/services/endpoints deferred to Phases 2.3–2.4.
+
+## Confirmed authentication decisions — implementation remains partial
+
+Original 45 rules and UD-01–07 above remain unchanged. The following owner-approved decisions describe the whole phase, not completed behavior.
+
+ — whole Phase 2.2 context, NOT blanket implementation authorization
+ID	Approved rule
+AD-01	Access lifetime 15 minutes.
+AD-02	Refresh sliding lifetime 7 days.
+AD-03	Absolute session lifetime 30 days.
+AD-04	Access token in browser memory; refresh token in HttpOnly Cookie.
+AD-05	Refresh rotation on every successful refresh.
+AD-06	PostgreSQL AuthSession is the session authority.
+AD-07	Independent multi-device sessions are permitted.
+AD-08	Logout revokes only the current session.
+AD-09	Access credentials support immediate server-side revocation for subsequent authentication checks.
+AD-10	Verified replay of a consumed, authentic, issued refresh token revokes only its entire associated session.
+AD-11	Deactivating a user invalidates all sessions.
+AD-12	Reactivation requires fresh login; old sessions must not revive.
+AD-13	Change Password endpoint belongs to Phase 2.2.
+AD-14	Password change revokes all sessions; all devices must log in again.
+AD-15	New passwords: minimum 12 characters.
+AD-16	No public self-service recovery in V1; authorized administrative reset later.
+AD-17	No public registration.
+AD-18	Login limits: 5 username failures/15 min and 30 IP attempts/15 min.
+AD-19	Only a successful login updates last_login.
+AD-20	Retain terminated session records for 30 days.
+Additional already-approved requirements for future stages: PostgreSQL-backed atomic rate limits, 10 refresh attempts/minute per verifiable session, HTTP 429 + Retry-After, no permanent lockout. Username variants and unknown usernames cannot evade limits; fifth failure may be ordinary auth failure, later attempts at threshold are limited; IP counts successes and failures. Do not trust arbitrary forwarding headers. Password validators must reject common, numeric-only and user-similar new passwords; no forced special-character combinations or periodic change, no trimming or normalization, and shorter existing passwords must remain usable. Access/refresh credentials are never stored in localStorage/sessionStorage. All credential-bearing responses must be non-cacheable. Replay classification may only use cryptographically verified, genuinely issued credentials; unknown JTI and forged claims may not revoke arbitrary sessions. Real verified replay must revoke even when refresh rate-limit is exhausted, commit revocation before returning auth failure, and not affect other devices. Rotation and logout/password change are transactional. Preserve first-login versus refresh last_login semantics. Phase 2.5 must coordinate single-flight and cross-tab refresh. The later lifecycle cleanup keeps valid sessions, users, business and audit data; revoked retention begins at revoked_at, natural expiry retention at effective expiry. Document these as confirmed/planned, not as implemented.

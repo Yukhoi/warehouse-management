@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 import os
 from pathlib import Path
 
+from config.jwt_config import load_jwt_config
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -173,3 +175,17 @@ SPECTACULAR_SETTINGS = {
     "VERSION": "1.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
 }
+
+# Production never falls back to Django's secret or a generated signing key.
+
+SIMPLE_JWT = load_jwt_config(os.environ, SECRET_KEY)
+REFRESH_COOKIE = {
+    "name": "refresh_token",
+    "httponly": True,
+    "secure": True,
+    "samesite": "Lax",
+    "path": "/api/v1/auth/",
+}
+CORS_ALLOW_CREDENTIALS = True
+CSRF_TRUSTED_ORIGINS = []
+CORS_ALLOW_ALL_ORIGINS = False

@@ -24,3 +24,22 @@
 - **Phase 2.4 — User management:** implement services/endpoints with authorization, audit, and concurrency-safe UD-05 last-active-ADMIN deactivation/demotion protection. Review physical deletion and all privileged write paths, including any proposed UserAdmin. No count-before-save or signal shortcut is acceptable. UD-06/UD-07 management behavior remains deferred.
 
 Confirmed decisions UD-01–UD-07 are recorded in business-rules.md. Existing 45 business rules are preserved. No authentication or other business module implementation is part of Phase 2.1.
+
+## Owner-confirmed incremental authentication roadmap
+
+Phase 2.1 is ACCEPTED per owner instruction; older pending statements above are historical. Phase 2.2.0 remains incomplete and unaccepted. Batch A (JWT configuration and blacklist foundation) is delivered for owner review only; the pre-existing work in other batches is preserved without acceptance. No later subphase has started.
+
+| Subphase | Scope | Status |
+|---|---|---|
+| 2.2.0 | Foundation and Selenium infrastructure | Incomplete; Batch A review pending |
+| 2.2.1 | CSRF GET | Deferred |
+| 2.2.2 | Login, limits and CSRF | Deferred |
+| 2.2.3 | Me and session-aware Bearer | Deferred |
+| 2.2.4 | Refresh, rotation/replay/limits | Deferred |
+| 2.2.5 | Logout | Deferred |
+| 2.2.6 | Change Password | Deferred |
+| 2.2.7 | Lifecycle/maintenance | Deferred |
+| 2.2.8 | Integration, real HTTPS, independent security review | Deferred |
+| 2.2.9 | Final delivery, separately authorized DB/Git and acceptance | Deferred |
+
+Every stage requires TDD, applicable historical regressions and real Selenium checks, independent review and explicit owner acceptance before the next stage. Git staging/commit/push and development migrations need separate express authorization. No overall Phase 2.2 completion is claimed.

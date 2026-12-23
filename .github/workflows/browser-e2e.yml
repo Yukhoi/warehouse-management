@@ -1,0 +1,23 @@
+name: Browser E2E
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate isolated Compose
+        run: docker compose -p wms-foundation-e2e -f compose.e2e.yml config --quiet
+      - name: Build test runner
+        run: docker compose -p wms-foundation-e2e -f compose.e2e.yml build backend-e2e
+      - name: Start isolated dependencies
+        run: docker compose -p wms-foundation-e2e -f compose.e2e.yml up -d --wait db selenium
+      - name: Run actual Chrome E2E
+        run: docker compose -p wms-foundation-e2e -f compose.e2e.yml run --rm --use-aliases backend-e2e
+      - name: Stop only this job's ephemeral resources
+        if: always()
+        run: docker compose -p wms-foundation-e2e -f compose.e2e.yml down

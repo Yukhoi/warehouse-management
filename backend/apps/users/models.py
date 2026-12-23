@@ -129,3 +129,85 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.display_name or self.username
+
+
+class RevocationReason(models.TextChoices):
+    LOGOUT = "LOGOUT", "Logout"
+    PASSWORD_CHANGED = "PASSWORD_CHANGED", "Password changed"
+    USER_DEACTIVATED = "USER_DEACTIVATED", "User deactivated"
+    REFRESH_REPLAY = "REFRESH_REPLAY", "Refresh replay"
+    SECURITY_REVOCATION = "SECURITY_REVOCATION", "Security revocation"
+
+
+class AuthSession(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(
+        User, on_delete=models.PROTECT, related_name="auth_sessions", db_index=False
+    )
+    current_refresh_jti = models.CharField(max_length=255, unique=True)
+    created_at = models.DateTimeField()
+    last_refreshed_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    absolute_expires_at = models.DateTimeField()
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revocation_reason = models.CharField(
+        max_length=32, choices=RevocationReason.choices, null=True, blank=True
+    )
+
+    class Meta:
+        db_table = "auth_sessions"
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(current_refresh_jti=""),
+                name="auth_session_jti_nonempty",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(created_at__lte=models.F("last_refreshed_at")),
+                name="auth_session_created_order",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(last_refreshed_at__lte=models.F("expires_at")),
+                name="auth_session_refresh_order",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(expires_at__lte=models.F("absolute_expires_at")),
+                name="auth_session_expiry_order",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(created_at__lt=models.F("absolute_expires_at")),
+                name="auth_session_absolute_order",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(revoked_at__isnull=True, revocation_reason__isnull=True)
+                    | models.Q(
+                        revoked_at__isnull=False,
+                        revocation_reason__isnull=False,
+                        revocation_reason__in=RevocationReason.values,
+                    )
+                ),
+                name="auth_session_revocation_pair",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(revoked_at__isnull=True)
+                | models.Q(revoked_at__gte=models.F("created_at")),
+                name="auth_session_revoked_order",
+            ),
+        ]
+        indexes = [
+            models.Index(
+                fields=["user"],
+                condition=models.Q(revoked_at__isnull=True),
+                name="auth_session_live_user",
+            ),
+            models.Index(
+                fields=["expires_at"],
+                condition=models.Q(revoked_at__isnull=True),
+                name="auth_session_live_expiry",
+            ),
+            models.Index(
+                fields=["revoked_at"],
+                condition=models.Q(revoked_at__isnull=False),
+                name="auth_session_revoked_time",
+            ),
+        ]

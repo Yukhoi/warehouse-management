@@ -1,6 +1,7 @@
 services:
   backend:
     environment:
+      DJANGO_SETTINGS_MODULE: config.test_settings
       POSTGRES_DB: ${TEST_POSTGRES_DB}
       POSTGRES_USER: ${TEST_POSTGRES_USER}
       POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD}

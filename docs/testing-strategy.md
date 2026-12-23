@@ -223,3 +223,426 @@ The first two ran both before and after development migration. Static gates were
 Before and after migration: 1 user, 1 active ADMIN, no collision groups or invalid role/language/privilege rows. Deterministic fingerprints verified every users column and both M2M tables unchanged; migration history increased by exactly the approved users.0002 record. Physical PostgreSQL catalogs verified all three CHECKs validated, users_username_lower_unique unique/valid/ready, and users_username_key retained. Existing ADMIN natural-key lookup succeeded for original/lower/upper inputs; actual password authentication was NOT EXECUTED. Password hash and usable status were preserved.
 
 Technical verification passed; Git commit, push, CI verification and owner acceptance remain pending. No source, migration or test changes were made during acceptance. UD-05–UD-07 and Phase 2.2 remain deferred. Rules 1–45 are structurally complete and consistent with UD-01–UD-07; original-rule verbatim preservation remains NOT VERIFIED without an independent original. business-rules.md was unchanged.
+
+## Phase 2.2.0 implementation and verification
+
+Previous attempt: AuthSession, additive migration 0003, deterministic expiry utility and Selenium dependency. Continuation: JWT configuration/validation, session services, transaction/logging/concurrency, isolated real browser infrastructure, migration verification and local CI preparation. Earlier 150-test baseline was independently reproduced. Historical 132 tests remain unchanged. No HTTP authentication acceptance is inferred from foundation tests.
+
+### Approved TD and FD decisions
+
+| ID | Owner-approved decision |
+|---|---|
+| TD-01 | Develop one endpoint at a time; discrete foundation/maintenance work has its own phase. |
+| TD-02 | Finish TDD and independent review, then obtain owner's explicit acceptance before the next phase. |
+| TD-03 | Keep pytest, pytest-django, factory-boy, DRF APIClient, real PostgreSQL integration and concurrency tests. |
+| TD-04 | Use pytest + Selenium for real browser E2E only, not as a replacement for API or DB tests. |
+| TD-05 | Selenium becomes V1's primary E2E framework; retain existing Playwright tests, dependencies and workflows pending a separately authorized review. |
+| TD-06 | Chrome Headless; verify actual CPU/image/browser/driver compatibility. |
+| TD-07 | Docker-based Selenium Remote WebDriver; isolated E2E Compose setup. |
+| TD-08 | Test-only HTML harness while the React auth UI does not exist. |
+| TD-09 | Run all prior accepted regressions and applicable new Selenium checks at every subphase. |
+| TD-10 | Recommend an independent commit after every acceptance; require separate express permission for staging, commit and push. |
+| FD-01 | AuthSession belongs to the existing users app, not an independent authentication app. |
+| FD-02 | User FK uses PROTECT. |
+| FD-03 | Derive session state from timestamps and revocation; no status column. |
+| FD-04 | HS256, independent JWT key, explicit Issuer/Audience, zero leeway. |
+| FD-05 | Internal create/read/check/issue/revoke-one/revoke-all foundation services only; no public endpoints. |
+| FD-06 | pytest, Django Live Server, Chrome and PostgreSQL on isolated Docker E2E network. |
+| FD-07 | Default pytest excludes E2E; explicitly requested E2E fails visibly if infrastructure is unavailable. |
+| FD-08 | HTTP browser foundation now; real HTTPS browser security validation at 2.2.8. |
+| FD-09 | Local independent Browser E2E CI job permitted; no push or false remote CI claims. |
+| FD-10 | FND-001–069 and E2E-F01–09 coverage targets; preserve all previous tests. |
+| FD-11 | New migrations and isolated fresh/upgrade migration verification only; no development DB migration. |
+| FD-12 | Add Selenium dev/test dependencies and necessary lockfile updates; retain Playwright; no unrelated upgrades. |
+
+### Individual foundation traceability
+
+References below are under `backend/tests/` unless identified as CLI. Actual final counts and commands are recorded in the verification section. All mapped tests execute in unit or real isolated PostgreSQL layers; all scenarios are COVERED.
+
+| ID | Required scenario | Test / command evidence | Status | Layer | Actual result |
+|---|---|---|---|---|---|
+| FND-001 | HS256 configured and enforced. | `test_jwt_contract.py::test_jwt_configuration; test_unsafe_configuration` | COVERED | unit/configuration | PASS |
+| FND-002 | Access lifetime 15 minutes. | `test_jwt_contract.py::test_jwt_configuration; test_unsafe_configuration` | COVERED | unit/configuration | PASS |
+| FND-003 | Refresh lifetime 7 days. | `test_jwt_contract.py::test_jwt_configuration; test_unsafe_configuration` | COVERED | unit/configuration | PASS |
+| FND-004 | Separate JWT key; no Django key fallback. | `test_jwt_contract.py::test_jwt_configuration; test_unsafe_configuration` | COVERED | unit/configuration | PASS |
+| FND-005 | Production missing/invalid necessary signing configuration fails securely. | `test_jwt_contract.py::test_jwt_configuration; test_unsafe_configuration` | COVERED | unit/configuration | PASS |
+| FND-006 | Issuer accepted only when correct; incorrect rejected. | `test_jwt_contract.py::test_invalid_claims` | COVERED | unit/configuration | PASS |
+| FND-007 | Audience accepted only when correct; incorrect rejected. | `test_jwt_contract.py::test_invalid_claims` | COVERED | unit/configuration | PASS |
+| FND-008 | Bad signature or tampered payload rejected. | `test_jwt_contract.py::test_bad_signature_algorithm; test_tampered_payload_rejected` | COVERED | unit/configuration | PASS |
+| FND-009 | Unsupported algorithm rejected. | `test_jwt_contract.py::test_bad_signature_algorithm; test_tampered_payload_rejected` | COVERED | unit/configuration | PASS |
+| FND-010 | Missing required claims rejected (exercise each required claim). | `test_jwt_contract.py::test_required_claims [each claim]` | COVERED | unit/configuration | PASS |
+| FND-011 | Invalid claim types/UUIDs rejected; no unsafe DB side effects. | `test_jwt_contract.py::test_invalid_claims` | COVERED | unit/configuration | PASS |
+| FND-012 | Access and refresh types cannot be interchanged. | `test_jwt_contract.py::test_token_types_not_interchangeable` | COVERED | unit/configuration | PASS |
+| FND-013 | Token contents omit sensitive business/auth data. | `test_jwt_contract.py::test_valid_strict_claims; test_session_services.py::test_initial_pair_and_revocation` | COVERED | unit/configuration | PASS |
+| FND-014 | Normal access lifetime. | `test_auth_foundation.py::test_normal_lifetimes` | COVERED | unit/configuration | PASS |
+| FND-015 | Normal refresh lifetime. | `test_auth_foundation.py::test_normal_lifetimes` | COVERED | unit/configuration | PASS |
+| FND-016 | Access capped by sliding deadline. | `test_auth_foundation.py::test_expiry_caps_and_rounds_down` | COVERED | unit/configuration | PASS |
+| FND-017 | Access capped by absolute deadline. | `test_auth_foundation.py::test_absolute_deadline_caps_both_tokens` | COVERED | unit/configuration | PASS |
+| FND-018 | Refresh capped by absolute deadline. | `test_auth_foundation.py::test_absolute_deadline_caps_both_tokens` | COVERED | unit/configuration | PASS |
+| FND-019 | Exact sliding cutoff invalid; before-boundary valid. | `test_session_services.py::test_eligibility_boundaries` | COVERED | PostgreSQL integration | PASS |
+| FND-020 | Exact absolute cutoff invalid; before-boundary valid. | `test_session_services.py::test_eligibility_boundaries` | COVERED | PostgreSQL integration | PASS |
+| FND-021 | Integer seconds and sub-second edge cases never extend session cutoff; no expired-at-issuance token. | `test_auth_foundation.py::test_rejects_rounding_to_expired_at_issuance; test_session_services.py::test_insufficient_precision_cannot_persist_credential; test_admin_and_signed_precision` | COVERED | PostgreSQL integration | PASS |
+| FND-022 | Valid session creation/persistence. | `test_auth_session.py::test_session_persistence_and_protection` | COVERED | PostgreSQL integration | PASS |
+| FND-023 | UUID primary key. | `test_auth_session.py::test_session_persistence_and_protection` | COVERED | PostgreSQL integration | PASS |
+| FND-024 | User FK integrity and PROTECT. | `test_auth_session.py::test_session_persistence_and_protection; test_session_services.py::test_session_foreign_key_enforced` | COVERED | PostgreSQL integration | PASS |
+| FND-025 | Global refresh JTI uniqueness enforced by DB. | `test_auth_session.py::test_database_constraints [corresponding case]; test_foundation_migrations.py::inspect_schema` | COVERED | PostgreSQL integration | PASS |
+| FND-026 | Empty JTI rejected at DB. | `test_auth_session.py::test_database_constraints [corresponding case]; test_foundation_migrations.py::inspect_schema` | COVERED | PostgreSQL integration | PASS |
+| FND-027 | created_at ordering and strict absolute lifetime constraints. | `test_auth_session.py::test_database_constraints [corresponding case]; test_foundation_migrations.py::inspect_schema` | COVERED | PostgreSQL integration | PASS |
+| FND-028 | last_refreshed_at ordering constraint. | `test_auth_session.py::test_database_constraints [corresponding case]; test_foundation_migrations.py::inspect_schema` | COVERED | PostgreSQL integration | PASS |
+| FND-029 | Sliding <= absolute cutoff constraint. | `test_auth_session.py::test_database_constraints [corresponding case]; test_foundation_migrations.py::inspect_schema` | COVERED | PostgreSQL integration | PASS |
+| FND-030 | Revocation fields must both be null or both present (including SQL NULL cases). | `test_auth_session.py::test_database_constraints [corresponding case]; test_foundation_migrations.py::inspect_schema` | COVERED | PostgreSQL integration | PASS |
+| FND-031 | Unknown reason rejected at DB. | `test_auth_session.py::test_database_constraints [corresponding case]; test_foundation_migrations.py::inspect_schema` | COVERED | PostgreSQL integration | PASS |
+| FND-032 | Revoked time before creation rejected. | `test_auth_session.py::test_database_constraints [corresponding case]; test_foundation_migrations.py::inspect_schema` | COVERED | PostgreSQL integration | PASS |
+| FND-033 | Same user can own multiple distinct sessions. | `test_auth_session.py::test_session_persistence_and_protection` | COVERED | PostgreSQL integration | PASS |
+| FND-034 | AuthSession contains no full JWT field/data. | `test_session_services.py::test_admin_and_signed_precision` | COVERED | PostgreSQL integration | PASS |
+| FND-035 | New session starts with correct initial cutoffs, pair and unchanged last_login. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-036 | Inactive user cannot obtain a new session. | `test_session_services.py::test_inactive_and_missing_user` | COVERED | PostgreSQL integration | PASS |
+| FND-037 | Valid session recognized with matching current user. | `test_session_services.py::test_eligibility_boundaries` | COVERED | PostgreSQL integration | PASS |
+| FND-038 | Revoked session ineligible. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-039 | Expired session ineligible. | `test_session_services.py::test_eligibility_boundaries` | COVERED | PostgreSQL integration | PASS |
+| FND-040 | Inactive user's session ineligible even if timestamp-valid. | `test_session_services.py::test_eligibility_boundaries` | COVERED | PostgreSQL integration | PASS |
+| FND-041 | Atomic one-session revocation and blacklist. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-042 | Other independent session unaffected. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-043 | Repeated revoke is idempotent. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-044 | Original revocation time/reason preserved. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-045 | Revoke all user's eligible sessions atomically. | `test_session_services.py::test_all_revocation_and_terminal_history` | COVERED | PostgreSQL integration | PASS |
+| FND-046 | Another user unaffected. | `test_session_services.py::test_all_revocation_and_terminal_history` | COVERED | PostgreSQL integration | PASS |
+| FND-047 | Issuance/persistence failure rolls back all new records (including outstanding token). | `test_session_services.py::test_faults_rollback [signing/session/outstanding/blacklist/missing/inconsistent]` | COVERED | PostgreSQL integration | PASS |
+| FND-048 | Blacklist write failure rolls back revocation; multi-session fault leaves no partial writes. | `test_session_services.py::test_faults_rollback [signing/session/outstanding/blacklist/missing/inconsistent]` | COVERED | PostgreSQL integration | PASS |
+| FND-049 | Terminal session cannot be restored via foundation APIs. | `test_session_services.py::test_all_revocation_and_terminal_history` | COVERED | PostgreSQL integration | PASS |
+| FND-050 | OutstandingToken persisted for actual final issued refresh token and correct user. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-051 | BlacklistedToken persists and normal validation rejects blacklisted refresh. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-052 | OutstandingToken JTI and session current_refresh_jti match actual final refresh. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-053 | OutstandingToken.expires_at matches actual signed JWT exp. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-054 | AuthSession ID/owner and JWT sid/user_id match for both credentials. | `test_session_services.py::test_initial_pair_and_revocation` | COVERED | PostgreSQL integration | PASS |
+| FND-055 | Fresh PostgreSQL migrations succeed. | `test_foundation_migrations.py::test_fresh_migration_schema` | COVERED | PostgreSQL integration | PASS |
+| FND-056 | Upgrade from accepted Phase 2.1 schema succeeds. | `test_foundation_migrations.py::test_upgrade_preserves_phase21_users` | COVERED | PostgreSQL integration | PASS |
+| FND-057 | Existing synthetic User data preserved across upgrade. | `test_foundation_migrations.py::test_upgrade_preserves_phase21_users` | COVERED | PostgreSQL integration | PASS |
+| FND-058 | Existing password hash unchanged across upgrade, without logging hash. | `test_foundation_migrations.py::test_upgrade_preserves_phase21_users` | COVERED | PostgreSQL integration | PASS |
+| FND-059 | Existing User invariants and all required constraints preserved. | `test_foundation_migrations.py::test_upgrade_preserves_phase21_users` | COVERED | PostgreSQL integration | PASS |
+| FND-060 | Migration consistency check succeeds. | `python manage.py makemigrations --check --dry-run (actual CLI gate)` | COVERED | CLI/static | PASS |
+| FND-061 | Production URLConf does not expose harness; ordinary schema omits it. | `test_foundation_configuration.py::test_normal_url_schema_isolation [DEBUG False/True]` | COVERED | unit/configuration | PASS |
+| FND-062 | Ordinary development URLConf does not expose harness, even in DEBUG. | `test_foundation_configuration.py::test_normal_url_schema_isolation [DEBUG False/True]` | COVERED | unit/configuration | PASS |
+| FND-063 | No Simple JWT default token endpoints (nor any new public auth API). | `test_foundation_configuration.py::test_normal_url_schema_isolation [DEBUG False/True]` | COVERED | unit/configuration | PASS |
+| FND-064 | Security logging does not reveal sensitive credentials. | `test_foundation_transactions.py::test_actual_credentials_not_logged` | COVERED | PostgreSQL integration | PASS |
+| FND-065 | No false success log after nested or ordinary rollback. | `test_foundation_transactions.py::test_logging_commit_and_rollback` | COVERED | PostgreSQL integration | PASS |
+| FND-066 | Concurrent revocation of same session, stable first revocation metadata, one blacklist relation. | `test_foundation_transactions.py::test_competing_revocations [same]` | COVERED | PostgreSQL concurrency | PASS |
+| FND-067 | Concurrent revocation of different sessions, valid final persisted state and no unrelated effects. | `test_foundation_transactions.py::test_competing_revocations [different]` | COVERED | PostgreSQL concurrency | PASS |
+| FND-068 | Single-session revocation versus revoke-all, consistent final state. | `test_foundation_transactions.py::test_competing_revocations [all]` | COVERED | PostgreSQL concurrency | PASS |
+| FND-069 | Concurrent/failing revoke operation produces no unauthorized partial state. | `test_foundation_transactions.py::test_competing_revocations [fault]` | COVERED | PostgreSQL concurrency | PASS |
+
+### Browser traceability
+
+| ID | Required scenario | Test evidence | Status | Layer | Actual result |
+|---|---|---|---|---|---|
+| E2E-F01 | Actual Remote WebDriver connected and session created. | `e2e/test_browser_infrastructure.py::test_real_browser_health_and_isolation`; real Chrome | COVERED | Real Chrome + PostgreSQL | PASS |
+| E2E-F02 | Real Chrome Headless runs, report actual versions. | `e2e/test_browser_infrastructure.py::test_real_browser_health_and_isolation`; real Chrome | COVERED | Real Chrome + PostgreSQL | PASS |
+| E2E-F03 | Django Live Server reachable from Chrome container. | `e2e/test_browser_infrastructure.py::test_real_browser_health_and_isolation`; real Chrome | COVERED | Real Chrome + PostgreSQL | PASS |
+| E2E-F04 | HTML harness renders stable selectors. | `e2e/test_browser_infrastructure.py::test_real_browser_health_and_isolation`; real Chrome | COVERED | Real Chrome + PostgreSQL | PASS |
+| E2E-F05 | Actual browser JavaScript runs. | `e2e/test_browser_infrastructure.py::test_real_browser_health_and_isolation`; real Chrome | COVERED | Real Chrome + PostgreSQL | PASS |
+| E2E-F06 | User interaction triggers real Health API fetch and observed HTTP 200. | `e2e/test_browser_infrastructure.py::test_real_browser_health_and_isolation`; real Chrome | COVERED | Real Chrome + PostgreSQL | PASS |
+| E2E-F07 | Verified isolated PostgreSQL DB reachable by app/test server. | `e2e/test_browser_infrastructure.py::test_real_browser_health_and_isolation`; real Chrome | COVERED | Real Chrome + PostgreSQL | PASS |
+| E2E-F08 | Two independent browsers have isolated harmless cookies, not actual auth credentials. | `e2e/test_browser_infrastructure.py::test_real_browser_health_and_isolation`; real Chrome | COVERED | Real Chrome + PostgreSQL | PASS |
+| E2E-F09 | Driver fixtures release sessions and resources, including failure-safe teardown evidence. | `e2e/test_browser_infrastructure.py::test_driver_failure_safe_cleanup`; real Chrome | COVERED | Real Chrome + PostgreSQL | PASS |
+
+### Runner and safety contracts
+
+Registered markers: unit, integration, concurrency, e2e, with --strict-markers retained. Plain pytest deselects E2E; explicit `-m e2e` selects real browser tests and fails when isolated settings/infrastructure are absent. Marker expressions are preserved. Tests use actual asynchronous methods where applicable; historical tests remain unmodified. An explicit unavailable E2E run produced 2 setup errors rather than skips.
+
+The standalone `compose.e2e.yml` must never be merged with development Compose. Its internal network contains only runner, Selenium and ephemeral PostgreSQL; no published ports or persistent DB volumes. `e2e_runner` is NOSUPERUSER/NOCREATEROLE with CREATEDB solely for pytest database creation. No development credentials or networks are inherited. Server binds 0.0.0.0:8081 and Chrome accesses backend-e2e:8081. The test verifies test_wms_test, database role and real Health API DB connectivity. Two actual drivers isolate a harmless synthetic cookie; this is not authentication/cookie-security evidence.
+
+WebDriver readiness is bounded at 60 seconds; window 1440x900, implicit wait 0, explicit wait 10 seconds, page load 30 seconds, script 15 seconds, shared memory 2 GiB. Driver quit runs in finally and is tested after a synthetic exception. Grid inspection confirmed zero remaining sessions. Actual Chrome/driver: 143.0.7499.169 on pinned selenium/standalone-chrome:4.39.0-20251212 under amd64 emulation on ARM64. Current service logs contained no DBus/GPU warning lines; prior direct-smoke warnings did not reproduce in these successful remote runs. This is measured HTTP behavior only; HTTPS and real auth cookies remain deferred.
+
+Foundation write lock order is User → UUID-ordered AuthSession → deterministic current OutstandingToken. Writes are atomic; revoked/expired sessions are never restored. Missing/inconsistent current token rows fail closed and roll back. Logging uses a strict event/field allowlist and on_commit, including nested outer rollback tests. Same-session/different-session/single-vs-all/failing-worker concurrency scenarios use separate backend PIDs, 15s barrier, transaction-local 20s lock/30s statement timeout and connection cleanup; all four passed five consecutive runs (4 passed each).
+
+### Preserved approved AUTH backlog (all DEFERRED)
+
+
+The existing 100 AUTH scenarios are the minimum for the entire authentication phase, not Phase 2.2.0. Preserve every ID and original meaning in the testing strategy. For each, report COVERED, PARTIALLY COVERED, MISSING, DEFERRED or NOT APPLICABLE, with actual test evidence and the intended later stage. For this phase, HTTP endpoint behavior must remain DEFERRED unless some independently verified pre-existing accepted behavior is relevant; do not mark it COVERED from lower-layer tests. A foundation-level property can be PARTIALLY COVERED when corresponding FND tests pass (e.g. lifetime caps, valid claims, revocation isolation). Do not implement endpoints or synthetic state-changing HTTP auth routes to turn the following into passing tests.
+AUTH IDs	Scenarios, in ID order	Next applicable stage
+001–005	ADMIN login; MANAGER login; DELIVERY_AGENT login; original-case username; lowercase username	2.2.2
+006–010	Uppercase username; wrong password; nonexistent user; disabled user; unusable password	2.2.2
+011–015	Missing username; missing password; empty username; empty password; invalid field types	2.2.2
+016–020	Valid access; no refresh in JSON; safe user payload; successful login updates last_login; unsuccessful login creates no session and does not update last_login	2.2.2
+021–025	Valid refresh; expired access does not prevent refresh; missing refresh cookie; expired refresh; bad signature	2.2.4
+026–030	Malformed refresh; access pretending to be refresh; revoked refresh; disabled user; nonexistent user	2.2.4
+031–035	New access; refresh rotation; old refresh blacklisted; replay old refresh; absolute lifetime respected	2.2.4
+036–040	Logout 204; refresh revoked; cookie cleared; repeated logout; missing refresh cookie	2.2.5
+041–045	Expired refresh logout; invalid refresh logout; instant access invalidation; other device unaffected; no false success on revocation failure	2.2.5
+046–050	Valid access; missing authorization; wrong scheme; expired access; wrong access signature	2.2.3
+051–055	Tampered token; refresh pretending to be access; disabled user; nonexistent user; revoked session	2.2.3
+056–060	Expired session; current DB role; current DB user data; no sensitive response fields; user/session owner mismatch	2.2.3
+061–065	HttpOnly; production Secure; SameSite; Cookie Path; bounded cookie lifetime	2.2.2 / 2.2.4 / 2.2.8
+066–070	CSRF initialization; missing CSRF at Login; missing CSRF at Refresh; missing CSRF at Logout; mismatched CSRF	2.2.1 / 2.2.2 / 2.2.4 / 2.2.5
+071–075	Untrusted origin; rate-limit threshold; case cannot bypass limit; uniform auth failure; logs omit passwords and full tokens	2.2.2 / 2.2.4 / 2.2.8 (logging foundation now)
+076–080	Each login creates separate session; multi-device login; revoke-one isolation; revoke-all; reactivation never restores old session	2.2.2 / 2.2.5 / 2.2.6 / 2.2.7
+081–085	Sliding renewal; no absolute extension; replay revokes session; same-token concurrent refresh at most once; different-session concurrent refresh	2.2.4
+086–090	Refresh vs logout; refresh vs change password; rotation failure rollback; replay revocation persists despite auth failure; cleanup preserves valid session	2.2.4 / 2.2.5 / 2.2.6 / 2.2.7
+091–095	Valid password change; wrong current password; unauthenticated change; short new password; common weak password	2.2.6
+096–100	Same new/old password; correct hashing; old password cannot log in; new password can log in; all old sessions invalidated after change	2.2.6
+Also preserve the supplemental full-phase security backlog. Foundation must cover the applicable JWT algorithm/issuer/audience/type/claim checks, expiry boundaries, lifetime cap, fresh and upgrade migration, user preservation, DB constraints, token persistence and atomicity, and safe logging as described above. Keep the rest explicitly deferred: unknown session UUID in HTTP auth; forged/unknown-JTI replay cannot revoke; refresh replay despite exhausted rate limit; exact cookie lifetime; login vs password change/deactivation, refresh vs deactivation, concurrent rate limits and cleanup vs refresh; numeric-only/user-similar/existing shorter passwords and whitespace preservation; password failure preserves sessions and revocation failure rolls back change; real CSRF checks, secret rotation, trusted/untrusted origin, CORS preflight/credential behavior, correct cookie deletion, refresh cookie cannot authenticate protected routes, reject refresh token body, failed refresh does not blindly clear cookie, no-store and unsupported HTTP methods; exact thresholds/Retry-After/automatic limit expiry/unknown username/PostgreSQL identity/forwarding headers/shared DB counters. Map each applicable future item to its implementing stage and 2.2.8 integration/review where necessary. Preserve original T01–T28 business scenarios as well. This task must not advance any deferred item by implementing a production feature.
+
+### Individual AUTH backlog status (HTTP remains deferred)
+
+| ID | Scenario | Evidence / status | Next stage |
+|---|---|---|---|
+| AUTH-001 | ADMIN login | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-002 | MANAGER login | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-003 | DELIVERY_AGENT login | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-004 | original-case username | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-005 | lowercase username | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-006 | Uppercase username | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-007 | wrong password | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-008 | nonexistent user | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-009 | disabled user | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-010 | unusable password | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-011 | Missing username | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-012 | missing password | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-013 | empty username | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-014 | empty password | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-015 | invalid field types | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-016 | Valid access | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-017 | no refresh in JSON | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-018 | safe user payload | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-019 | successful login updates last_login | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-020 | unsuccessful login creates no session and does not update last_login | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 |
+| AUTH-021 | Valid refresh | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-022 | expired access does not prevent refresh | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-023 | missing refresh cookie | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-024 | expired refresh | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-025 | bad signature | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-026 | Malformed refresh | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-027 | access pretending to be refresh | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-028 | revoked refresh | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-029 | disabled user | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-030 | nonexistent user | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-031 | New access | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-032 | refresh rotation | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-033 | old refresh blacklisted | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-034 | replay old refresh | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-035 | absolute lifetime respected | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-036 | Logout 204 | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-037 | refresh revoked | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-038 | cookie cleared | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-039 | repeated logout | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-040 | missing refresh cookie | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-041 | Expired refresh logout | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-042 | invalid refresh logout | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-043 | instant access invalidation | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-044 | other device unaffected | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-045 | no false success on revocation failure | DEFERRED — no HTTP endpoint implemented/tested | 2.2.5 |
+| AUTH-046 | Valid access | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-047 | missing authorization | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-048 | wrong scheme | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-049 | expired access | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-050 | wrong access signature | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-051 | Tampered token | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-052 | refresh pretending to be access | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-053 | disabled user | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-054 | nonexistent user | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-055 | revoked session | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-056 | Expired session | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-057 | current DB role | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-058 | current DB user data | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-059 | no sensitive response fields | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-060 | user/session owner mismatch | DEFERRED — no HTTP endpoint implemented/tested | 2.2.3 |
+| AUTH-061 | HttpOnly | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 |
+| AUTH-062 | production Secure | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 |
+| AUTH-063 | SameSite | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 |
+| AUTH-064 | Cookie Path | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 |
+| AUTH-065 | bounded cookie lifetime | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 |
+| AUTH-066 | CSRF initialization | DEFERRED — no HTTP endpoint implemented/tested | 2.2.1 / 2.2.2 / 2.2.4 / 2.2.5 |
+| AUTH-067 | missing CSRF at Login | DEFERRED — no HTTP endpoint implemented/tested | 2.2.1 / 2.2.2 / 2.2.4 / 2.2.5 |
+| AUTH-068 | missing CSRF at Refresh | DEFERRED — no HTTP endpoint implemented/tested | 2.2.1 / 2.2.2 / 2.2.4 / 2.2.5 |
+| AUTH-069 | missing CSRF at Logout | DEFERRED — no HTTP endpoint implemented/tested | 2.2.1 / 2.2.2 / 2.2.4 / 2.2.5 |
+| AUTH-070 | mismatched CSRF | DEFERRED — no HTTP endpoint implemented/tested | 2.2.1 / 2.2.2 / 2.2.4 / 2.2.5 |
+| AUTH-071 | Untrusted origin | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 (logging foundation now) |
+| AUTH-072 | rate-limit threshold | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 (logging foundation now) |
+| AUTH-073 | case cannot bypass limit | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 (logging foundation now) |
+| AUTH-074 | uniform auth failure | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 (logging foundation now) |
+| AUTH-075 | logs omit passwords and full tokens | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.4 / 2.2.8 (logging foundation now) |
+| AUTH-076 | Each login creates separate session | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-077 | multi-device login | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-078 | revoke-one isolation | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-079 | revoke-all | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-080 | reactivation never restores old session | DEFERRED — no HTTP endpoint implemented/tested | 2.2.2 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-081 | Sliding renewal | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-082 | no absolute extension | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-083 | replay revokes session | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-084 | same-token concurrent refresh at most once | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-085 | different-session concurrent refresh | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 |
+| AUTH-086 | Refresh vs logout | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-087 | refresh vs change password | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-088 | rotation failure rollback | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-089 | replay revocation persists despite auth failure | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-090 | cleanup preserves valid session | DEFERRED — no HTTP endpoint implemented/tested | 2.2.4 / 2.2.5 / 2.2.6 / 2.2.7 |
+| AUTH-091 | Valid password change | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+| AUTH-092 | wrong current password | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+| AUTH-093 | unauthenticated change | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+| AUTH-094 | short new password | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+| AUTH-095 | common weak password | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+| AUTH-096 | Same new/old password | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+| AUTH-097 | correct hashing | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+| AUTH-098 | old password cannot log in | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+| AUTH-099 | new password can log in | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+| AUTH-100 | all old sessions invalidated after change | DEFERRED — no HTTP endpoint implemented/tested | 2.2.6 |
+
+### Final local verification record — 2026-12-23
+
+| Check | Actual result | Exit |
+|---|---|---|
+| Reconciled continuation baseline | 150 passed | 0 |
+| Final default non-browser regression | 215 passed, 2 deselected | 0 |
+| Historical tests/users + tests/integration | 132 passed | 0 |
+| Browser-stopped isolated non-superuser regression | 215 passed, 2 deselected | 0 |
+| Unit marker | 44 passed, 173 deselected | 0 |
+| Integration marker | 15 passed, 202 deselected | 0 |
+| Concurrency marker | 6 passed, 211 deselected | 0 |
+| Critical concurrency repetitions 1–5 | 4 passed, 2 deselected each; 0.33/0.30/0.31/0.31/0.30s | 0 each |
+| Dedicated fresh/upgrade migration run | 2 passed | 0 |
+| Real browser runs | final: 2 passed, 215 deselected (11.72s); zero sessions remaining | 0 |
+| Explicit unavailable E2E | 2 setup errors, zero skips (expected fail-closed proof) | 1 expected |
+| Default collection | 215/217 collected, 2 E2E deselected | 0 |
+| Parenthesized explicit E2E collection | 2/217 collected, 215 deselected | 0 |
+| JWT and URL/config targeted final check | 44 passed | 0 |
+| Ruff lint / format | all passed; 44 Python files formatted | 0 |
+| Django check / migration consistency | no issues / no changes detected | 0 |
+| Locked dependency metadata | uv lock --check --offline succeeded | 0 |
+| Workflow YAML / standalone Compose | 3 workflow files parsed; Compose config --quiet passed | 0 |
+| Git/secret inspection | no whitespace or sensitive-pattern findings; no historical tests/migrations changed | 0 |
+
+No warnings or skipped tests were reported in final successful runs. Earlier test construction produced one synthetic HS384 key-length warning; using an appropriately sized synthetic signing key removed it. A negative issuer-type case initially failed in PyJWT's encoder before reaching validation; the supported PyJWS byte-payload encoder now constructs that test credential, preserving the rejection assertion. Initial configuration and service tests failed with missing-module errors before implementation; subsequent targeted runs passed. Early lint/import/format failures were corrected only in current-phase files. No tests were weakened.
+
+Ordinary backend prefix: `docker compose -f compose.yml -f compose.test.yml run --rm --no-deps -v "$PWD/backend:/app:ro" backend`, followed by `uv run --no-sync` and one of:
+
+```sh
+pytest -q -p no:cacheprovider
+pytest tests/users tests/integration -q -p no:cacheprovider
+pytest tests/test_jwt_contract.py tests/test_foundation_configuration.py -q -p no:cacheprovider
+ruff check --no-cache .
+ruff format --check --no-cache .
+python manage.py check
+python manage.py makemigrations --check --dry-run
+```
+
+Independent least-privilege runner prefix: `docker compose -p wms-foundation-e2e -f compose.e2e.yml run --rm --no-deps -e DJANGO_SETTINGS_MODULE=config.test_settings backend-e2e`, followed by `uv run --no-sync` and:
+
+```sh
+pytest -m "not e2e" -q -p no:cacheprovider
+pytest -m unit -q -p no:cacheprovider
+pytest -m integration -q -p no:cacheprovider
+pytest -m concurrency -q -p no:cacheprovider
+pytest tests/test_foundation_migrations.py -q -p no:cacheprovider
+pytest tests/test_foundation_transactions.py -q -p no:cacheprovider -k competing
+pytest --collect-only -q -p no:cacheprovider
+pytest --collect-only -q -p no:cacheprovider -m "(e2e)"
+```
+
+The competing-revocations invocation ran five consecutive times on final code, without concurrent test runners sharing its database. E2E uses `docker compose -p wms-foundation-e2e -f compose.e2e.yml run --rm --use-aliases backend-e2e`, whose command explicitly selects `-m e2e` and Live Server port 8081. The default suite also passed with Selenium stopped. All 132 accepted test cases and their assertions are unchanged.
+
+The Browser E2E workflow is prepared locally; no remote CI was triggered. Existing backend CI only adds the explicit isolated settings module, preserving all prior steps; frontend CI is unchanged. Local frontend checks were not run on the below-baseline Node 20 runtime. Configuration/HTTP foundation evidence does not establish real HTTPS, Secure refresh-cookie behavior, CSRF request enforcement, immediate HTTP revocation, replay/rotation or any deferred AUTH endpoint scenario.
+
+
+## Batch A — authoritative scope and current evidence
+
+Phase 2.2.0 remains incomplete and unaccepted per owner instruction. Earlier whole-phase coverage/results describe pre-existing work; this delivery makes no acceptance claim for other batches. Baseline on the verified independent PostgreSQL service: 215 passed, 2 browser tests deselected (12.07s). New Batch A RED command: `pytest tests/test_batch_a.py -q -p no:cacheprovider --tb=short` produced 13 failed/6 passed (0.32s). Two failures were incorrect newly written pre-cutoff expectations and were corrected: exact integer expiry is still valid one microsecond before cutoff. The valid RED cases identified unsafe config, a naive clock and absent preparation/persistence primitives. No existing test was weakened. Remaining already-green checks were preserved, not deliberately broken.
+
+GREEN command `pytest tests/test_batch_a.py tests/test_jwt_contract.py tests/test_auth_foundation.py -q -p no:cacheprovider --tb=short`: 67 passed (0.35s). Expanded targeted suite including test_foundation_configuration.py: 97 passed (0.80s). Refactor organized imports/formatting, bounded JTI collision handling and retained existing expiry arithmetic. Full post-refactor non-browser regression: 261 passed, 2 deselected (16.88s), no reported warnings/skips. Original 150-test selection and final quality checks are recorded in the chat delivery report. All commands used uv run --no-sync through the verified test Compose prefix with --no-deps, a read-only backend mount, disabled bytecode and pytest cache. No test routing to development or production occurred.
+
+### FND-001–021 — Batch A coverage (paths relative to backend/tests)
+
+| ID | Test reference / parameters | Layer | Status / actual result |
+|---|---|---|---|
+| FND-001 | `test_jwt_contract.py::test_jwt_configuration; test_bad_signature_algorithm` | Unit/configuration | COVERED / PASS |
+| FND-002 | `test_jwt_contract.py::test_jwt_configuration` | Unit/configuration | COVERED / PASS |
+| FND-003 | `test_jwt_contract.py::test_jwt_configuration` | Unit/configuration | COVERED / PASS |
+| FND-004 | `test_jwt_contract.py::test_unsafe_configuration; test_batch_a.py::test_production_settings_fail_closed_without_test_fallback[django-key]` | Unit/configuration | COVERED / PASS |
+| FND-005 | `test_batch_a.py::test_configuration_rejects_unsafe_inputs; test_production_settings_fail_closed_without_test_fallback[each setting/test-key/django-key]` | Unit/configuration | COVERED / PASS |
+| FND-006 | `test_jwt_contract.py::test_valid_strict_claims; test_invalid_claims[iss-wrong]` | Unit/configuration | COVERED / PASS |
+| FND-007 | `test_jwt_contract.py::test_valid_strict_claims; test_invalid_claims[aud-wrong/list]` | Unit/configuration | COVERED / PASS |
+| FND-008 | `test_jwt_contract.py::test_bad_signature_algorithm; test_tampered_payload_rejected` | Unit/configuration | COVERED / PASS |
+| FND-009 | `test_jwt_contract.py::test_bad_signature_algorithm[HS384]` | Unit/configuration | COVERED / PASS |
+| FND-010 | `test_jwt_contract.py::test_required_claims[all eight]` | Unit/configuration | COVERED / PASS |
+| FND-011 | `test_jwt_contract.py::test_invalid_claims; test_batch_a.py::test_invalid_claims_have_no_database_side_effects; test_validation_rejects_naive_clock` | Unit + zero-query PostgreSQL check | COVERED / PASS |
+| FND-012 | `test_jwt_contract.py::test_token_types_not_interchangeable[both directions]` | Unit/configuration | COVERED / PASS |
+| FND-013 | `test_batch_a.py::test_preparation_is_pure_and_omits_sensitive_claims` | Unit/configuration | COVERED / PASS |
+| FND-014 | `test_auth_foundation.py::test_normal_lifetimes; test_batch_a.py::test_preparation_is_pure_and_omits_sensitive_claims` | Unit/configuration | COVERED / PASS |
+| FND-015 | `test_auth_foundation.py::test_normal_lifetimes; test_batch_a.py::test_preparation_is_pure_and_omits_sensitive_claims` | Unit/configuration | COVERED / PASS |
+| FND-016 | `test_auth_foundation.py::test_expiry_caps_and_rounds_down` | Unit/configuration | COVERED / PASS |
+| FND-017 | `test_auth_foundation.py::test_absolute_deadline_caps_both_tokens` | Unit/configuration | COVERED / PASS |
+| FND-018 | `test_auth_foundation.py::test_absolute_deadline_caps_both_tokens` | Unit/configuration | COVERED / PASS |
+| FND-019 | `test_batch_a.py::test_exact_cutoff_and_previous_numericdate[sliding]` | Unit/configuration | COVERED / PASS |
+| FND-020 | `test_batch_a.py::test_exact_cutoff_and_previous_numericdate[absolute]` | Unit/configuration | COVERED / PASS |
+| FND-021 | `test_auth_foundation.py::test_rejects_rounding_to_expired_at_issuance; test_batch_a.py::test_preparation_is_pure_and_omits_sensitive_claims; test_zero_leeway_expiry_and_issued_at[both types]` | Unit/configuration | COVERED / PASS |
+
+Additional Batch A integration tests in test_batch_a.py verify final signed refresh/user/JTI/expiry/created_at persistence, no last_login update, atomic rollback, explicit transaction requirement, rejection of mismatched prepared metadata and normal Simple JWT blacklisted-token rejection. `test_blacklist_migration_graph` verifies the installed graph dependency on users.0001_initial and installed blacklist leaf 0013. It does not rewrite migrations or claim new fresh/upgrade migration-path evidence. Private helper tests use synthetic material/users and no session orchestration. Integration of the primitives with locked transactional session creation, session-row/JTI authority and multi-record failure/concurrency guarantees is explicitly deferred to Batch B; pre-existing services remain untouched.
+
+No Batch C/D or E2E work is delivered here. E2E-F01–09 and broader FND/AUTH statuses are not re-accepted by this batch. Normal URLConf/schema checks verify no auth/default Simple JWT routes in DEBUG true or false. Real HTTP auth, replay, rotation, CSRF/cookies and HTTPS remain deferred. The full AUTH backlog and all existing business/user decisions above remain preserved.
+
+
+## Targeted remediation — REV-001 and REV-002 (current record)
+
+Earlier 215/261 counts and readiness statements are historical snapshots. Fresh baseline for this task: 261 passed, 2 deselected (12.04s); existing Batch A + services: 59 passed (0.70s). All prior tests remain unchanged.
+
+RED: `pytest tests/test_targeted_remediation.py -q -p no:cacheprovider --tb=short` produced 12 failed, 16 passed (0.54s). Failures demonstrated single/all fractional revocation failure, failure before the intended blacklist fault, zero canonical-primitive calls, accepted corrupt prepared material and missing bounded JTI collision handling in the actual creation path. Existing valid negative and terminal-boundary cases already passed; no artificial failure was introduced.
+
+GREEN: the new module plus existing session-service and Batch A tests produced 87 passed (1.00s). `services.py` now has only a compatibility delegation wrapper for issuance; signing/persistence belong exclusively to the tested Batch A primitives. Revocation verifies server-selected stored material at trusted persisted issuance time and binds it back to owner/sid/JTI/iat/exp/session metadata. Authentication validation at the actual current clock remains unchanged, with zero leeway. No token/session lifetime or state rule changed. A writable mount was used only for formatting the two authorized files after a read-only formatting attempt was rejected; no other code was formatted.
+
+| Requirement | New actual regression reference (test_targeted_remediation.py) | Layer / status |
+|---|---|---|
+| REV-001; FND-021/041 | test_revocation_and_authentication_boundaries [9 fractional/whole-second cases] | PostgreSQL integration / PASS |
+| REV-001; FND-045/046 | test_all_revocation_fractional_interval_isolation | PostgreSQL integration / PASS |
+| Integrity and ownership failure; FND-048 | test_revocation_integrity_failure_rolls_back_all [missing/owner/expiry/created/malformed/signature/sid/jti/claim_exp] | PostgreSQL integration / PASS |
+| Later blacklist failure; FND-048 | test_fractional_blacklist_failure_is_atomic | PostgreSQL integration / PASS |
+| REV-002; FND-035/050–054 | test_create_uses_canonical_primitives | PostgreSQL integration / PASS |
+| REV-002; FND-047 | test_creation_faults_use_canonical_path_and_rollback [prepare/sign/persist/metadata/invalid] | PostgreSQL integration / PASS |
+| REV-002; distinct JTI | test_real_creation_bounded_jti_collision [recoverable/permanent] | PostgreSQL integration / PASS |
+
+Boundary cases include immediately before/at/after JWT expiry and exact session expiry. Still-live sessions can be revoked while authentication rejects their expired refresh. At/after session expiry revocation does not fabricate a new revocation or revive history. Repeated revocation preserves first metadata. Wrong-signature, malformed and misbound stored tokens do not affect unrelated sessions. All-session failure on the second blacklist write leaves no partial persisted state.
+
+No existing test file, applied migration, dependency, Docker or CI configuration was modified by this remediation. AUTH HTTP scenarios remain deferred; no endpoint, rotation/replay, limits, lifecycle hooks or Phase 2.2.1 work was added. All commands use the verified independent wms-foundation-e2e PostgreSQL environment with a read-only source mount unless explicitly formatting the authorized files.
+
+Final targeted-remediation verification:
+
+| Check | Actual result | Exit |
+|---|---|---|
+| Complete non-E2E suite | 289 passed, 2 deselected (13.85s) | 0 |
+| Historical regression | 132 passed (11.32s) | 0 |
+| Original Batch A module | 46 passed (0.68s) | 0 |
+| New remediation + services + dedicated migrations | 43 passed (0.51s) | 0 |
+| Critical concurrency runs 1–5 | 4 passed, 2 deselected each (0.34/0.33/0.33/0.32/0.50s) | 0 each |
+| Real Chrome E2E | 2 passed, 289 deselected (12.44s), Chrome/driver 143.0.7499.169 | 0 |
+| Default / explicit E2E collection | 289/291 and 2/291 selected respectively | 0 |
+| Ruff lint / format | all passed; 46 files already formatted | 0 |
+| Django / migration consistency | no issues / no changes detected | 0 |
+| Git diff and scoped secret-pattern check | passed | 0 |
+
+No final test failures, skips or warnings were reported. The count rose from 261 to 289 solely because the new remediation module adds 28 cases. Earlier verification remains historical. Current status: remediation complete, independent re-review and owner acceptance pending. This is not formal phase acceptance.
+
+All verification used the already verified standalone isolated environment. Command prefix:
+
+```sh
+docker compose -p wms-foundation-e2e -f compose.e2e.yml run --rm --no-deps \
+  -e DJANGO_SETTINGS_MODULE=config.test_settings backend-e2e
+```
+
+Commands after that prefix, each through `uv run --no-sync`:
+
+```sh
+pytest -q -p no:cacheprovider
+pytest tests/test_batch_a.py tests/test_session_services.py -q -p no:cacheprovider
+pytest tests/test_targeted_remediation.py -q -p no:cacheprovider --tb=short
+pytest tests/test_targeted_remediation.py tests/test_session_services.py tests/test_batch_a.py -q -p no:cacheprovider --tb=short
+pytest tests/users tests/integration -q -p no:cacheprovider
+pytest tests/test_batch_a.py -q -p no:cacheprovider
+pytest tests/test_targeted_remediation.py tests/test_foundation_migrations.py tests/test_session_services.py -q -p no:cacheprovider
+pytest tests/test_foundation_transactions.py -q -p no:cacheprovider -k competing
+pytest --collect-only -q -p no:cacheprovider
+pytest --collect-only -q -p no:cacheprovider -m e2e
+ruff check --no-cache .
+ruff format --check --no-cache .
+python manage.py check
+python manage.py makemigrations --check --dry-run
+```
+
+The competing-revocations selection ran five consecutive times. The actual browser command was `docker compose -p wms-foundation-e2e -f compose.e2e.yml run --rm --use-aliases backend-e2e`. No remote workflow was triggered. Development migration 0003 remains unauthorized and unapplied by this task.

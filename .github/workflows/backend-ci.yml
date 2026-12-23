@@ -31,6 +31,7 @@ jobs:
         working-directory: backend
 
     env:
+      DJANGO_SETTINGS_MODULE: config.test_settings
       POSTGRES_DB: wms_test
       POSTGRES_USER: wms_test
       POSTGRES_PASSWORD: test-password

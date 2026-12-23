@@ -24,3 +24,11 @@ HTTPS、密码哈希、RBAC、默认分页20、搜索筛选、事务一致性、
 
 ## 页面
 /login、/dashboard、/goods、/goods/:id、/recipients、/recipients/:id、/delivery-agents、/delivery-agents/:id、/deliveries、/returns、/accounting、/accounting/agents/:id、/settlements、/users、/audit-logs、/settings、/profile。
+
+## Confirmed authentication requirements and readiness
+
+CONFIRMED, largely PLANNED: 15-minute access, 7-day sliding refresh, immutable 30-day session maximum, memory-only access, HttpOnly refresh cookie, refresh rotation, PostgreSQL authority and immediate session revocation. Independent device sessions; logout revokes one, password change/deactivation all; reactivation requires fresh login. Verified issued-refresh replay revokes only its session, even when limited; forged/unknown credentials cannot authorize revocation. Login alone updates last_login. No registration or self-service recovery.
+
+New passwords require 12 characters plus common/numeric/user-similarity validation; preserve existing shorter-password login eligibility, no trimming/normalization, forced complexity or periodic change. Atomic PostgreSQL rate limits: 5 username failures/15min, 30 IP attempts/15min (including successes), 10 refresh attempts/min per verifiable session, 429/Retry-After and no permanent lockout. Do not trust arbitrary forwarded IP headers. Credential responses are non-cacheable. Terminated session retention is 30 days from revoked_at or effective natural expiry; preserve live sessions and business/audit data.
+
+IMPLEMENTED foundation includes session schema/services, strict JWT configuration/validation, safe logging and isolated real-browser infrastructure. These are not runtime HTTP authentication claims. Credential authentication, endpoint integration, rotation/replay, limits, lifecycle hooks and real HTTPS remain deferred. Independent review and owner acceptance remain pending.
