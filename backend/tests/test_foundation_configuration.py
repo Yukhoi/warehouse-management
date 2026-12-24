@@ -13,7 +13,7 @@ def test_normal_url_schema_isolation(debug):
     with override_settings(DEBUG=debug, ROOT_URLCONF="config.urls"):
         for path in (
             "/__test__/foundation/",
-            "/api/v1/auth/csrf/",
+            "/__test__/csrf-probe/",
             "/api/v1/auth/login/",
             "/api/v1/auth/refresh/",
             "/api/v1/auth/me/",
@@ -26,9 +26,9 @@ def test_normal_url_schema_isolation(debug):
             with pytest.raises(Resolver404):
                 resolve(path)
         schema = SchemaGenerator().get_schema(public=True)
-        assert all(
-            "__test__" not in path and "/auth/" not in path for path in schema["paths"]
-        )
+        assert all("__test__" not in path for path in schema["paths"])
+        assert {p for p in schema["paths"] if "/auth/" in p} == {"/api/v1/auth/csrf/"}
+        assert resolve("/api/v1/auth/csrf/").url_name == "csrf"
 
 
 def test_cookie_csrf_cors_configuration():

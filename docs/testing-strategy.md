@@ -646,3 +646,151 @@ python manage.py makemigrations --check --dry-run
 ```
 
 The competing-revocations selection ran five consecutive times. The actual browser command was `docker compose -p wms-foundation-e2e -f compose.e2e.yml run --rm --use-aliases backend-e2e`. No remote workflow was triggered. Development migration 0003 remains unauthorized and unapplied by this task.
+
+
+## Phase 2.2.1 — CSRF initialization (current status)
+
+Phase 2.2.0 is owner-ACCEPTED at `bf6e9d3112ca63f634243ad3525b759daa42191a`; earlier pending-foundation statements are historical. Phase 2.2.1 received a conditional independent pass. Targeted remediation is implemented and awaits independent re-review and owner acceptance. Phase 2.2.2 and later remain PLANNED. No development authentication migration is applied by this task.
+
+### Approved CSRF decisions — CD-01–10
+
+| ID | Confirmed contract |
+|---|---|
+| CD-01 | GET /api/v1/auth/csrf/ returns 200. |
+| CD-02 | csrf_token is Django's masked token, never raw cookie secret. |
+| CD-03 | AllowAny, no view authentication; global defaults unchanged. |
+| CD-04 | csrftoken: HttpOnly, production Secure, Lax, /, host-only; explicit HTTP tests may disable Secure. |
+| CD-05 | Preserve effective age 31449600 seconds. |
+| CD-06 | Never cache; preserve Vary: Cookie and other values. |
+| CD-07 | Reuse valid secret, remask each GET; login rotation deferred. |
+| CD-08 | Genuinely protected, side-effect-free POST probe only in test URLConf. |
+| CD-09 | CSRF-001–024 traceability below; existing regression IDs preserved. |
+| CD-10 | Only 2.2.1; no new dependencies/migrations/other auth routes/React work. |
+
+### CSRF traceability
+
+References are under backend/tests. API tests use real middleware and PostgreSQL state fingerprints. The original inline bool assertions leaked inert operands under pytest rewriting. The targeted remediation below precomputes sensitive outcomes before assertions. Browser tests use genuine Chrome and automatic cookie transport.
+
+| ID | Test reference | Assertion / layer |
+|---|---|---|
+| CSRF-001 | test_csrf_api::test_bootstrap_contract_and_no_writes[absent] | Anonymous exact GET, 200; API |
+| CSRF-002 | same [absent, malformed, invalid, expired, valid] | Exact nonempty masked JSON, content type; API |
+| CSRF-003 | same | Only csrftoken set, state preserved; API |
+| CSRF-004 | test_probe_pairing_and_reinitialization | Masked versus secret and actual matching POST (also contract/browser tests); API |
+| CSRF-005 | test_probe_pairing_and_reinitialization[valid] | Repeated GET preserves secret; API |
+| CSRF-006 | test_probe_pairing_and_reinitialization | Both masked values succeed; missing/wrong header/cookie fail; API |
+| CSRF-007 | same [malformed] | Invalid cookie reinitialized, usable pair; API |
+| CSRF-008 | same | Cookie deletion generates independent secret; old token fails, new succeeds; API |
+| CSRF-009 | test_bootstrap_contract_and_no_writes[malformed/invalid/expired/valid] | Public success, fail on JWT invocation, no auth side effects; API |
+| CSRF-010 | same | AuthSession snapshot unchanged; PostgreSQL |
+| CSRF-011 | same | Outstanding/Blacklist snapshots unchanged; PostgreSQL |
+| CSRF-012 | same | All User fields/password fingerprints and Django sessions unchanged; PostgreSQL |
+| CSRF-013 | same | All required cache directives and immediate Expires; API |
+| CSRF-014 | same | Vary Cookie and Origin retained; API |
+| CSRF-015 | test_cookie_policy[False] | Actual HTTP cookie flags/name/age/domain/path; API |
+| CSRF-016 | test_cookie_policy[True]; test_schema_and_production_settings; test_csrf_production::test_production_cookie[false,true] | Actual Secure response and production/test setting separation; API/config, not HTTPS |
+| CSRF-017 | test_methods[post/put/patch/delete/head/options]; test_error_contract[post,put,patch,delete,get × zh-hans,en,fr] | Stable 405/406 code and translated detail, safe HEAD/OPTIONS, seeded state unchanged; API |
+| CSRF-018 | test_schema_and_production_settings; test_foundation_configuration::test_normal_url_schema_isolation[False/True] | Sole public auth GET, required string fields for 200 and 406, no-auth schema, absent harness/probe/future routes; API/config |
+| CSRF-019 | e2e/test_csrf::test_browser_csrf_transport_and_pairing | User click, real GET status 200; Chrome |
+| CSRF-020 | same | WebDriver cookie exists; protected POST proves automatic sending; Chrome |
+| CSRF-021 | same | Positive cookie presence/HttpOnly plus JS invisibility; Chrome |
+| CSRF-022 | same | JS parses masked JSON in memory, differs from cookie, usable POST; Chrome |
+| CSRF-023 | e2e/test_csrf::test_independent_browser_csrf_secrets | Two drivers, independent cookies, own pairs succeed/both cross-token directions fail; Chrome |
+| CSRF-024 | both new browser tests | Correct/missing/wrong/cross-token/missing-cookie and earlier and newer masks in each browser after repeat GET; Chrome |
+
+Supplementary `test_cors_remains_restricted` verifies allowed/denied origins and preflight without broadening policy. Probe pairing also rejects an untrusted Origin and fingerprints state. AUTH-066 is COVERED by real initialization and usable cookie/token pairing. AUTH-070 is PARTIALLY COVERED by test-only mismatch evidence; real auth-route enforcement remains deferred. AUTH-067 → 2.2.2, AUTH-068 → 2.2.4, AUTH-069 → 2.2.5. AUTH-061–065 describe refresh cookies and gain no coverage here. All other AUTH scenarios retain their original meaning and deferred phases; earlier AUTH-066 deferred row is historical. FND-001–069 and E2E-F01–09 remain regression targets.
+
+The only accepted-test expectation adjustment permits exactly CSRF as the public auth path and adds probe exclusion; all future/default token routes remain rejected. No Phase 2.1 tests changed.
+
+### Phase 2.2.1 execution evidence before targeted remediation
+
+All 24 CSRF scenarios in the table above are COVERED / PASS on final API/browser code. The API module adds 19 cases; browser module adds two. Collection is 312 total: 308 non-E2E (289 accepted + 19 new) and 4 E2E (2 accepted + 2 new). No skipped cases or warnings were reported in successful runs.
+
+Non-E2E prefix: `docker compose -p wms-foundation-e2e -f compose.e2e.yml run --rm --no-deps -e DJANGO_SETTINGS_MODULE=config.test_settings backend-e2e uv run --no-sync`. Commands after the prefix:
+
+```sh
+pytest tests/test_csrf_api.py -q -p no:cacheprovider
+pytest -q -p no:cacheprovider
+pytest tests/users tests/integration -q -p no:cacheprovider
+pytest tests/test_batch_a.py tests/test_targeted_remediation.py -q -p no:cacheprovider
+pytest tests/test_foundation_transactions.py -k competing -q -p no:cacheprovider
+pytest tests/test_foundation_configuration.py tests/test_csrf_api.py -q -p no:cacheprovider
+pytest --collect-only -q -p no:cacheprovider
+pytest --collect-only -q -p no:cacheprovider -m e2e
+ruff check --no-cache .
+ruff format --check --no-cache .
+python manage.py check
+python manage.py makemigrations --check --dry-run
+```
+
+Actual results: targeted 19 passed (0.95s); full 308 passed, 4 deselected (12.87s); historical 132 passed (12.52s); Batch A/remediation 74 passed (1.17s); four critical concurrency scenarios repeated five times: 4 passed, 2 deselected each (0.33/0.33/0.33/0.34/0.31s). Final URL/schema/API selection: 22 passed (0.91s). Default collection: 308/312 (4 deselected, 0.36s); E2E collection: 4/312 (308 deselected, 0.34s). Final Ruff lint/format (50 files) and Django/migration checks exited 0; no model changes detected.
+
+Actual browser command: `docker compose -p wms-foundation-e2e -f compose.e2e.yml run --rm --use-aliases backend-e2e`. Final result: 4 passed, 308 deselected (17.87s), exit 0. Chrome/driver 143.0.7499.169, Selenium 4.39.0, pinned image unchanged, amd64 on ARM64. Grid slots empty afterward. Network internal, DB tmpfs, no published browser/DB ports, e2e_runner NOSUPERUSER/CREATEDB and actual pytest database test_wms_test verified.
+
+Baseline: non-E2E 289 passed (14.19s), historical 132 (12.67s), Batch A/remediation 74 (0.89s), static checks passed. An accidental overlapping baseline browser invocation caused test database creation contention (2 errors, exit 1); rerunning serially passed both accepted browser cases (9.30s). All subsequent DB suites ran serially. API RED: 17 failures (0.87s), missing route/schema. Browser RED: 2 failures (5.93s), missing harness controls. Initial GREEN: 20 API/isolation passes (0.91s), 4 browser passes (16.89s). Two CORS cases were added afterward. A read-only formatting attempt failed without modifying files; stdin-based formatting retained read-only container mounts. Lint caught one remaining long test line; corrected before final checks. No accepted assertion was weakened except the explicitly authorized route expectation.
+
+HTTP-only evidence does not establish real HTTPS, Secure-cookie transport, future Login/Refresh/Logout enforcement or login secret rotation. No remote CI, development DB operation, new migration, dependency/infrastructure change or Git staging/commit/push occurred. Independent review and owner acceptance remain required.
+
+Final isolation check after stopping Selenium: default pytest passed 308 cases, 4 deselected (13.24s, exit 0); explicit `pytest -m e2e -q -p no:cacheprovider --tb=no` under config.test_settings produced 4 setup errors, 308 deselected (0.88s, exit 1 expected). This proves visible missing-configuration failure, not a browser-availability success. Both test services were returned to stopped state without deleting volumes. Final scoped secret-pattern scan and git diff --check passed; index remained empty.
+
+## Targeted CSRF remediation
+
+The initial independent review conditionally passed Phase 2.2.1 with two blocking MEDIUM findings. CSRF-REV-001 and CSRF-REV-002 have implementation fixes awaiting independent re-review. Owner acceptance remains pending. Earlier test counts describe the pre-remediation implementation.
+
+CRD-01 requires controlled pytest failure reports without sensitive operands. CRD-02 keeps raw HttpOnly cookie values out of page JavaScript. CRD-03 specifies `method_not_allowed` for JSON-negotiated 405 and `not_acceptable` for GET 406. CRD-04 confines serialization to CSRFView. CRD-05 requires ENH-01–05 below. CRD-06 requires TDD, full regressions and separate independent review before acceptance.
+
+### Permanent evidence
+
+All references below are under backend/tests. The CSRF-001–024 table above uses the current test references. API tests generate real HTTP responses through Django middleware. The isolated production-settings children start with a synthetic environment, an allowlisted test database route and a blocked PostgreSQL connection. They verify config.settings, absence of config.test_settings, normal URLs and actual Set-Cookie attributes even with DEBUG enabled. This provides header evidence only.
+
+| ID | Test reference and parameters | Verified behavior |
+|---|---|---|
+| REM-CSRF-01 | test_csrf_diagnostics.py::test_failure_output[normal,ci,grid] | API mask inequality, reuse equality and replacement inequality use precomputed outcomes. |
+| REM-CSRF-02 | Same three modes | Browser mask, independence and repeat-cookie comparisons fail safely on inert operands and pass their positive controls. |
+| REM-CSRF-03 | test_csrf_diagnostics.py::test_cookie_never_passed_to_page and e2e/test_csrf.py::initialize | During initialization the instrumented driver checks both synchronous and asynchronous script arguments for an inert cookie marker. Real Chrome verifies cookie presence, HttpOnly, document.cookie invisibility and masking. |
+| REM-CSRF-04 | test_failure_output and test_csrf_api.py::test_bootstrap_contract_and_no_writes[absent,malformed,invalid,expired,valid] | Captured failure reports omit markers. Normal bootstrap log checks cover mask and secret. JWT invocation fails the test. |
+| REM-CSRF-05 | test_csrf_api.py::test_error_contract[post,put,patch,delete × zh-hans,en,fr] | All 12 responses have status 405, method_not_allowed, native localized detail, Allow and JSON. |
+| REM-CSRF-06 | test_error_contract[get × zh-hans,en,fr] | Unsupported XML negotiation returns JSON 406, not_acceptable and localized detail. |
+| REM-CSRF-07 | test_error_contract, test_bootstrap_contract_and_no_writes, test_methods, test_cors_remains_restricted | Exact body fields, no error cookies, seeded state unchanged, cache and origin controls preserved. |
+| REM-CSRF-08 | e2e/test_csrf.py::test_independent_browser_csrf_secrets | ENH-01. Two sessions and secrets, own pairs 200, foreign masks 403 in both directions. |
+| REM-CSRF-09 | test_csrf_production.py::test_production_cookie[false,true] | ENH-02. Real production-like Secure cookie contrasted with explicit test HTTP behavior. |
+| REM-CSRF-10 | test_csrf_api.py::test_snapshot_detects_update, test_methods, test_error_contract, test_probe_pairing_and_reinitialization | ENH-03. Seeded User, active and revoked sessions, outstanding and blacklisted records, Django session. Full-row fingerprints detect a last_login mutation and its rollback. |
+| REM-CSRF-11 | test_csrf_api.py::test_schema_and_production_settings[False,True] and test_foundation_configuration.py::test_normal_url_schema_isolation[False,True] | ENH-04. Resolved GET schema requires string csrf_token on 200 and string code/detail on 406. Unsupported methods and test routes stay unpublished. |
+| REM-CSRF-12 | e2e/test_csrf.py::test_independent_browser_csrf_secrets and test_browser_csrf_transport_and_pairing | ENH-05. Each browser retains its secret, obtains a distinct mask and successfully submits both masks after repeat GET. Missing, wrong, foreign and missing-cookie controls remain negative. |
+
+The marker test extracts comparison statements from actual callers and runs child pytest processes in temporary directories. Each child must exit 1 with six intentional assertion failures and six successful controls. The parent checks failure identities and captured stdout/stderr without printing them. Test modes are default, `-v` and `-v -s` with cache disabled and third-party plugin autoload disabled in the child. These checks do not guarantee redaction under --showlocals, debugger dumps, arbitrary plugins or verbose WebDriver wire logging. Keep credential-bearing inputs out of those modes.
+
+The 405/406 cases activate each language with translation.override and compare rendered detail with the installed DRF exception. No request-language selection policy was added. GET 406 is documented in OpenAPI. The 405 contract is documented in api-design.md without publishing unsupported operations.
+
+AUTH-066 remains covered. AUTH-070 remains partial, limited to a protected test-only Django view. AUTH-061–065 and AUTH-067–069 retain their original deferrals. Real HTTPS, login rotation, future unsafe DRF endpoint CSRF enforcement and refresh behavior remain unverified here.
+
+### Verification from the owner-approved 18-file starting tree
+
+The checkout already contained both implementations, all ENH-01–05 tests and the two additional diagnostic modules. The owner authorized verification and gap fixes from that tree. The 16-file snapshot, its original RED sequence and the historical 308-case run were unavailable for reproduction. Initial selection yielded 36 API passes (5.32s), 331 default passes with Selenium stopped (22.69s) and four Chrome passes (22.26s). Collection selected 331 and 4 of 335 in 0.40s and 0.46s respectively.
+
+Temporary process-only controls exercised the failure paths without modifying application files. Replacing the extracted comparisons with inline bool assertions exposed inert operands in all three captured modes. Inheriting APIView.handle_exception directly left the code missing in all 15 cases after the status, localized detail, header, cookie and state checks passed. These were reconstructed controls, not historical checkout results.
+
+The original mock exhausted its fixed responses on an extra synchronous call and let a simulated asynchronous cookie transfer pass. The revised mock responds by script and checks both call histories. The rewritten child tests now also cover the initial browser mask comparison. After refactoring, injected synchronous and asynchronous transfers each failed the intended assertion (exit 1, 1.46s and 1.40s). Inline comparisons failed three outer checks for marker disclosure (exit 1, 2.86s). Native DRF responses failed all 15 code checks (exit 1, 3.63s). These controls used isolated Python processes running pytest with -q -p no:cacheprovider --tb=short, selecting test_cookie_never_passed_to_page, test_failure_output or test_error_contract. No real credentials were used in failure comparisons.
+
+Final serial verification used the non-E2E prefix above with `-T` after `--no-deps`. For pytest rows append `-q -p no:cacheprovider`. Times are pytest durations or wall time for tools. Both collection lists matched the starting node IDs exactly. No skips or warnings were reported.
+
+| Command after prefix | Outcome | Seconds | Exit |
+|---|---|---|---|
+| pytest tests/test_csrf_diagnostics.py tests/test_csrf_production.py | 6 passed | 3.93 | 0 |
+| pytest tests/test_csrf_api.py | 36 passed | 4.25 | 0 |
+| pytest | 331 passed, 4 deselected, Selenium stopped | 19.78 | 0 |
+| pytest tests/users tests/integration | 132 passed | 11.43 | 0 |
+| pytest tests/test_batch_a.py | 46 passed | 0.79 | 0 |
+| pytest tests/test_targeted_remediation.py | 28 passed | 0.41 | 0 |
+| pytest tests/test_foundation_configuration.py tests/test_csrf_api.py | 39 passed | 3.95 | 0 |
+| pytest tests/test_foundation_migrations.py tests/test_session_services.py | 15 passed | 0.38 | 0 |
+| pytest tests/test_foundation_transactions.py -k competing | Five runs, each 4 passed and 2 deselected | 0.34 / 0.37 / 0.36 / 0.58 / 0.39 | 0 each |
+| pytest --collect-only | 331 selected, 4 deselected | 0.39 | 0 |
+| pytest --collect-only -m e2e | 4 selected, 331 deselected | 0.36 | 0 |
+| pytest -m e2e --tb=short | 4 expected setup errors from explicit isolated settings guard, 331 deselected | 0.94 | 1 |
+| ruff check --no-cache . | Passed | 0.83 | 0 |
+| ruff format --check --no-cache . | 52 formatted | 0.62 | 0 |
+| python manage.py check | No issues | 1.58 | 0 |
+| python manage.py makemigrations --check --dry-run | No changes | 1.68 | 0 |
+
+The actual browser command above passed all four cases (331 deselected, 22.88s, exit 0). Both WebDriver slots were free afterward. Chrome and ChromeDriver were 143.0.7499.169 on the pinned amd64 Selenium image running on ARM64. PostgreSQL 17.12 used tmpfs on the standalone internal network. The browser infrastructure test confirmed test_wms_test and the restricted e2e_runner role. Both services returned to stopped state. HTTP evidence only. Independent re-review and owner acceptance remain pending.

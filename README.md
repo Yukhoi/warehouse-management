@@ -5,7 +5,7 @@ V1.0 · 2026-12-06
 
 技术基线：Python 3.13、Django 5.2 LTS、DRF、PostgreSQL 17、React 19、TypeScript、Vite、Node 24 LTS、Docker Compose。
 
-Phase 2.1 已由负责人验收。Phase 2.2.0 尚未完成、尚未验收。当前仅交付 Batch A（JWT 配置与黑名单基础）供负责人审查；其他批次未由本次任务实现或验收。Phase 2.2.1 尚未开始。
+Phase 2.2.0 已由负责人验收，基线提交为 `bf6e9d3112ca63f634243ad3525b759daa42191a`。Phase 2.2.1 CSRF API 独立审查有条件通过，两项整改已实现，等待独立复审及负责人验收。后续阶段未开始。
 
 ## 文档索引
 - [需求](docs/requirements.md)
@@ -74,3 +74,14 @@ Private `_prepare_initial_tokens` and `_persist_prepared_refresh` primitives in 
 REV-001 and REV-002 are remediated locally: exact fractional session lifetimes are preserved while internal revocation verifies the trusted persisted refresh at its issuance instant; presented-credential validation remains strict at the current clock. Real session creation now uses the canonical Batch A preparation/persistence primitives. No duplicate signing implementation remains. New deterministic integration tests cover boundaries, integrity failures, rollback and canonical-path/JTI guarantees. Earlier counts and Batch A-only statements are historical; see testing-strategy.md for current results. The phase is not accepted; independent re-review remains required. Development migration 0003 and all later phases remain unauthorized.
 
 Current remediation results: **289 non-E2E tests passed**, all **132 historical regressions** and **46 Batch A cases** passed, and **2 real Selenium tests passed**. Four critical concurrency scenarios passed five consecutive runs. These results supersede earlier snapshot counts; independent re-review is pending.
+
+
+## Phase 2.2.1 — CSRF initialization (current status)
+
+Phase 2.2.0 is owner-ACCEPTED at `bf6e9d3112ca63f634243ad3525b759daa42191a`; earlier pending-foundation statements are historical. Phase 2.2.1 received a conditional independent pass. Targeted remediation is implemented and awaits independent re-review and owner acceptance. Phase 2.2.2 and later remain PLANNED. No development authentication migration is applied by this task.
+
+Implemented: `GET /api/v1/auth/csrf/` → 200 `{ "csrf_token": "<masked-token>" }`, anonymous/no view authentication, never-cache. Native Django sets host-only csrftoken (HttpOnly, Lax, /; Secure in production). Age remains 31449600 seconds; isolated HTTP tests explicitly disable Secure. No JWT/session/account writes. HEAD initializes the cookie with no body; unsafe methods return 405.
+
+Before targeted remediation, verification recorded 308 non-E2E passes (289 preserved + 19 new), 4 real Selenium passes (2 preserved + 2 new), 132 historical and 74 Batch A/remediation passes; four critical concurrency cases pass five runs. Full scenario/command/TDD evidence is in docs/testing-strategy.md. Test probe/harness remain absent from normal URLs/schema. HTTP only; future Login/Refresh/Logout and real HTTPS remain deferred. No Git delivery or development migration is authorized in this phase.
+
+Targeted remediation addresses CSRF-REV-001 (sanitized failure reports and browser cookie handling) and CSRF-REV-002 (local 405/406 codes). See [current verification and limitations](docs/testing-strategy.md#targeted-csrf-remediation) for the five additional regression checks. Independent closure remains pending.

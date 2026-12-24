@@ -1,5 +1,5 @@
 from django.contrib import admin
-from django.urls import path
+from django.urls import include, path
 from drf_spectacular.views import (
     SpectacularAPIView,
     SpectacularSwaggerView,
@@ -8,6 +8,7 @@ from drf_spectacular.views import (
 from config.views import health_check
 
 urlpatterns = [
+    path("api/v1/auth/", include("apps.users.urls")),
     path("admin/", admin.site.urls),
     path(
         "api/v1/health/",

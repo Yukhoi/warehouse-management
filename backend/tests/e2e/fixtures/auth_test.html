@@ -2,11 +2,40 @@
 <html lang="en"><meta charset="utf-8"><title>Foundation browser test</title>
 <body><h1 id="ready">Foundation harness</h1><p id="javascript">pending</p>
 <button id="health">Check health</button><output id="result"></output>
+<button id="csrf-bootstrap">Initialize CSRF</button><output id="csrf-status"></output>
+<button id="csrf-submit">Check CSRF pair</button><output id="csrf-probe-status"></output>
 <script>
 document.querySelector('#javascript').textContent = 'ready';
 document.querySelector('#health').addEventListener('click', async () => {
   const response = await fetch('/api/v1/health/');
   const data = await response.json();
   document.querySelector('#result').textContent = JSON.stringify({status: response.status, data});
+});
+// Synthetic masked values stay in this page's transient memory only.
+let csrfToken;
+async function bootstrapCSRF() {
+  const response = await fetch('/api/v1/auth/csrf/', {credentials: 'same-origin'});
+  const data = await response.json();
+  csrfToken = data.csrf_token;
+  document.querySelector('#csrf-status').textContent = String(response.status);
+  return response.status;
+}
+window.csrfReady = () => typeof csrfToken === 'string' && csrfToken.length > 0;
+window.csrfTokenForIsolationTest = () => csrfToken;
+window.csrfProbeWithToken = async (token) => {
+  const headers = token === undefined ? {} : {'X-CSRFToken': token};
+  const response = await fetch('/__test__/csrf-probe/', {method: 'POST', credentials: 'same-origin', headers});
+  return response.status;
+};
+window.csrfProbe = async (mode) => {
+  let token = csrfToken;
+  if (mode === 'repeat') await bootstrapCSRF();
+  if (mode === 'missing') token = undefined;
+  if (mode === 'wrong') token = 'invalid!';
+  return window.csrfProbeWithToken(token);
+};
+document.querySelector('#csrf-bootstrap').addEventListener('click', bootstrapCSRF);
+document.querySelector('#csrf-submit').addEventListener('click', async () => {
+  document.querySelector('#csrf-probe-status').textContent = String(await window.csrfProbe('current'));
 });
 </script></body></html>

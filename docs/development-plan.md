@@ -43,3 +43,10 @@ Phase 2.1 is ACCEPTED per owner instruction; older pending statements above are 
 | 2.2.9 | Final delivery, separately authorized DB/Git and acceptance | Deferred |
 
 Every stage requires TDD, applicable historical regressions and real Selenium checks, independent review and explicit owner acceptance before the next stage. Git staging/commit/push and development migrations need separate express authorization. No overall Phase 2.2 completion is claimed.
+
+
+## Phase 2.2.1 — CSRF initialization (current status)
+
+Phase 2.2.0 is owner-ACCEPTED at `bf6e9d3112ca63f634243ad3525b759daa42191a`; earlier pending-foundation statements are historical. Phase 2.2.1 received a conditional independent pass. Targeted remediation is implemented and awaits independent re-review and owner acceptance. Phase 2.2.2 and later remain PLANNED. No development authentication migration is applied by this task.
+
+The approved remediation covers CSRF-REV-001, CSRF-REV-002 and ENH-01–05. The next gate is independent re-review followed by explicit owner acceptance. Login remains deferred.

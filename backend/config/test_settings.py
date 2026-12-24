@@ -30,3 +30,6 @@ if (
     or DATABASES["default"]["NAME"] != "wms_test"
 ):  # noqa: F405
     raise RuntimeError("Test settings require the isolated PostgreSQL test database")
+
+# Explicit isolated HTTP test mode; never imported for deployment.
+CSRF_COOKIE_SECURE = False
